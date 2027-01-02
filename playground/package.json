@@ -5,16 +5,18 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
+    "preview": "nuxt preview",
     "prepare": "nuxt prepare",
-    "typecheck": "nuxt typecheck"
+    "typecheck": "nuxt typecheck",
+    "check": "pnpm typecheck"
   },
   "dependencies": {
     "forges": "workspace:*",
-    "nitro": "^3.0.261221-rc",
-    "nuxt": "^5.0.0-alpha.0",
-    "vue": "^3.5.46"
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.49"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "typescript": "6.0.3",
     "vue-tsc": "3.4.0"
   }

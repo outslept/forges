@@ -1,23 +1,21 @@
 import type { ForgeEvent, ForgeProvider, Forges } from 'forges'
 import process from 'node:process'
-import { createForges, ForgeApiError, ForgeError, RateLimitedError, UnsupportedOperationError, WebhookVerificationError } from 'forges'
+import { createForges, ForgeApiError, ForgeError, RateLimitedError, ReadOnlyError, UnsupportedOperationError, WebhookVerificationError } from 'forges'
 import { providersFromEnv } from 'forges/env'
 
 let forges: Forges | undefined
 const demoRepos = new Map<ForgeProvider, { owner: string, name: string }>()
 
-/** Providers from `FORGES_<KIND>_<FIELD>[_<SUFFIX>]` variables; see `providersFromEnv()`. */
 export function useForges(): Forges {
   if (!forges) {
     const providers = providersFromEnv(process.env).flatMap((entry) => {
-      if (!entry.factory) {
+      if (!entry.provider) {
         return []
       }
-      const provider = entry.factory.create()
       if (entry.demoRepo) {
-        demoRepos.set(provider, entry.demoRepo)
+        demoRepos.set(entry.provider, entry.demoRepo)
       }
-      return [provider]
+      return [entry.provider]
     })
     forges = createForges(providers)
   }
@@ -29,7 +27,6 @@ export function demoRepo(provider: ForgeProvider): { owner: string, name: string
   return demoRepos.get(provider)
 }
 
-/** Provider sets in the environment that could not be configured, by forge and reason only. */
 export function skippedProviders(): Array<{ forge: string, suffix: string, reason: string }> {
   return providersFromEnv(process.env).flatMap(entry => entry.skipped
     ? [
@@ -40,7 +37,6 @@ export function skippedProviders(): Array<{ forge: string, suffix: string, reaso
 
 const recent = new Map<string, ForgeEvent[]>()
 
-/** Keeps the last few translated webhook events per provider, in memory. */
 export function recordWebhookEvents(key: string, events: ForgeEvent[]): void {
   recent.set(key, [
     ...events,
@@ -52,7 +48,6 @@ export function webhookEvents(key: string): ForgeEvent[] {
   return recent.get(key) ?? []
 }
 
-/** Replaces every `raw` field so forge payloads are only shown on request. */
 export function redactRaw<T>(value: T): T {
   return JSON.parse(JSON.stringify(value), (key, item) => key === 'raw' && item !== undefined
     ? '[redacted]'
@@ -62,11 +57,10 @@ export function redactRaw<T>(value: T): T {
 export interface ErrorInfo {
   name: string
   message: string
-  /** Status the forge responded with, for errors from the forge API. */
+
   status?: number
 }
 
-/** HTTP status and JSON body for an error, without leaking anything that is not a forge error. */
 export function errorBody(error: unknown): { status: number, body: { error: ErrorInfo } } {
   if (!(error instanceof ForgeError)) {
     return {
@@ -87,11 +81,13 @@ export function errorBody(error: unknown): { status: number, body: { error: Erro
     ? 429
     : error instanceof WebhookVerificationError
       ? 401
-      : error instanceof UnsupportedOperationError
-        ? 501
-        : error instanceof ForgeApiError && error.status >= 400 && error.status < 500
-          ? error.status
-          : 502
+      : error instanceof ReadOnlyError
+        ? 403
+        : error instanceof UnsupportedOperationError
+          ? 501
+          : error instanceof ForgeApiError && error.status >= 400 && error.status < 500
+            ? error.status
+            : 502
   return {
     status,
     body: { error: info },
