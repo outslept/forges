@@ -1,6 +1,6 @@
 import type { ForgeErrorContext } from './errors.ts'
 import type { Fetcher, FetchResult, PaginateOptions } from './fetch.ts'
-import type { Actor, BaseOptions, ChecksSummary, CheckState, CommitCommentRef, Cursor, FileStatus, ForgeWarning, GetManyResult, InstallationToken, ListOptions, MergeOptions, Milestone, NotificationSubject, Page, PageOptions, PullStats, RateLimit, RepoRef, ResolvedCommentRef, ResolvedThreadRef, Review, ReviewState, Thread, ThreadRef } from './model.ts'
+import type { Actor, BaseOptions, ChecksSummary, CheckState, CommitCommentRef, Cursor, FileStatus, ForgeWarning, GetManyResult, InstallationToken, InstallationTokenOptions, ListOptions, MergeOptions, Milestone, NotificationSubject, Page, PageOptions, PullStats, RateLimit, RepoRef, ResolvedCommentRef, ResolvedThreadRef, Review, ReviewState, Thread, ThreadRef } from './model.ts'
 import type { ForgeIterable, MilestoneListOptions, TokenAuth } from './provider.ts'
 import { ForgeApiError, ForgeError, RateLimitedError, TokenRevokedError, UnresolvedThreadError, UnsupportedOperationError } from './errors.ts'
 import { abortable, rateLimitOf } from './fetch.ts'
@@ -196,6 +196,12 @@ export function requireIssueOrPull(ref: ThreadRef, context: ForgeErrorContext, v
   return thread as ResolvedThreadRef & { kind: 'issue' | 'pull_request' }
 }
 
+export function refuseBase(base: string | undefined, context: ForgeErrorContext): void {
+  if (base !== undefined) {
+    throw new UnsupportedOperationError(`${context.forge} cannot change the base branch of a pull request`, context)
+  }
+}
+
 /** The token in `auth`, read again on every call when it is a function. */
 export async function resolveToken(auth: TokenAuth): Promise<string> {
   return typeof auth.token === 'function'
@@ -209,14 +215,15 @@ export const REFRESH_MARGIN_MS = 60_000
 /** Caches the token `exchange` returns for each installation, sharing an exchange in flight between concurrent callers. */
 export function installationTokens(
   exchange: (installationId: string) => Promise<InstallationToken>,
-): (installationId: string, options?: BaseOptions) => Promise<InstallationToken> {
+): (installationId: string, options?: InstallationTokenOptions) => Promise<InstallationToken> {
   const tokens = new Map<string, InstallationToken>()
   const exchanges = new Map<string, Promise<InstallationToken>>()
 
   return async (installationId, options) => {
     options?.signal?.throwIfAborted()
     const cached = tokens.get(installationId)
-    if (cached && cached.expiresAt.getTime() > Date.now() + REFRESH_MARGIN_MS) {
+    const margin = Math.max(REFRESH_MARGIN_MS, options?.minLifetime || 0)
+    if (cached && cached.expiresAt.getTime() > Date.now() + margin) {
       return cached
     }
     let pending = exchanges.get(installationId)
@@ -543,4 +550,11 @@ export function syntheticReview(thread: ResolvedThreadRef, id: string, state: Re
 /** A label colour as six hex digits, with the `#` prefix the forge expects. `ededed` when none is given. */
 export function hexColour(colour: string | undefined, prefix: '#' | '' = ''): string {
   return `${prefix}${(colour ?? 'ededed').replace(/^#/, '')}`
+}
+
+/** Whether this runs in a browser page or worker, where CORS applies. */
+export function isBrowser(): boolean {
+  // Cloudflare Workers define `WorkerGlobalScope` too, and may lack `navigator`, which browser workers always have.
+  return 'document' in globalThis
+    || ('WorkerGlobalScope' in globalThis && ![undefined, 'Cloudflare-Workers'].includes(globalThis.navigator?.userAgent))
 }

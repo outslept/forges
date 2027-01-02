@@ -804,6 +804,11 @@ export interface CheckReportInput {
   url?: string
   /** The caller's own id for the check, where the forge stores one. */
   externalId?: string
+  /**
+   * The pull request to report the check on, for Azure DevOps, where a status on the commit doesn't count for the pull
+   * request. The sha must be the head of a push to it. Other forges ignore it.
+   */
+  thread?: ThreadRef
 }
 
 /** A CI run: a workflow run, a pipeline, or a build. */
@@ -857,6 +862,8 @@ export interface CiJob {
 /** Filters for `ci.runs()`. */
 export interface CiRunQuery extends PageOptions {
   branch?: string
+  /** The full commit sha to match against `CiRun.sha`. */
+  sha?: string
   /** The workflow file from its directory, such as `ci.yml` or `sub/ci.yml`, or a GitHub id. */
   workflow?: string
   /** Normalised state; forges that filter on their own names translate it. */
@@ -1924,6 +1931,8 @@ export interface ThreadInput {
 
 /** The fields that `threads.update()` changes. Fields left out stay as they are. */
 export interface ThreadUpdate {
+  /** The new target branch of a pull request. */
+  base?: string
   title?: string
   body?: string
   /** Closes or reopens the thread. To give a reason, use `threads.close()`. */
@@ -1938,6 +1947,12 @@ export interface ThreadUpdate {
 export type GetManyResult
   = | { ok: true, ref: ThreadRef, thread: Thread }
     | { ok: false, ref: ThreadRef, warning: ForgeWarning }
+
+/** Options for `installations.token()`. */
+export interface InstallationTokenOptions extends BaseOptions {
+  /** Refresh a cached token with this many milliseconds or less remaining. The minimum margin is 60 seconds. */
+  minLifetime?: number
+}
 
 /** A short-lived token that acts as one app installation. */
 export interface InstallationToken {
